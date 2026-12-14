@@ -1,0 +1,27 @@
+{
+  "name": "bbb-client-meet",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A separate BigBlueButton 4.0 client: a Zoho Meeting-style experience built only on the client contract, through bbb-client-adapter.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "typecheck": "tsc -b --noEmit",
+    "preview": "vite preview",
+    "join": "node scripts/dev-join.mjs"
+  },
+  "dependencies": {
+    "graphql-ws": "^6.0.0",
+    "livekit-client": "^2.9.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.0"
+  }
+}
