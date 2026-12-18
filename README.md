@@ -43,6 +43,33 @@ it. html5 cannot run behind the adapter on a non-default port (it builds `http:/
 URLs without the port), so for side-by-side checks join html5 on the BBB host directly. It is
 the same meeting.
 
+## End-to-end tests
+
+`tests/e2e/` runs Meet in headless Chromium (fake microphone and camera) against live servers, one
+Playwright project per target. Each test creates its own meeting through the API and ends it.
+
+| Test | Checks |
+| --- | --- |
+| joins with audio and camera | join, own user listed, `voice.joined`, camera broadcast |
+| chat and raise hand between two Meet users | video plays both ways, public chat, raise hand seen by the other |
+| chat both ways with html5 | html5 (on the server itself) and Meet in one meeting, chat in both directions |
+| leaving, then reopening the page, says you left | leave; a reopened page of that session does not rejoin |
+| an end through the API reaches Meet | `end` while joined |
+| a meeting that expired before anyone joined says so | `meetingExpireIfNoUserJoinedInMinutes=1`, the lobby outlives the meeting (about 70 s) |
+
+```bash
+npm install
+npx playwright install chromium   # once per machine
+MEET_TARGETS='direct=https://<bbb-host>,adapter=https://<bbb-host>:3443' npm run test:e2e
+```
+
+A target is the origin Meet's joins go through: the server itself when it serves Meet at `/meet/`
+(the loco branch: nginx, and `meet=/meet/` in bbb-web's `allowedClientUrls`), or
+`bbb-client-adapter` in front of it (stock 4.0, with `ADAPTER_CLIENTS` naming `meet`). Without
+`MEET_TARGETS` the one target is `BBB_URL`. `BBB_URL` and `BBB_SECRET` come from the environment
+or `~/.bbb-conformance.env`; the secret is never printed. html5 always joins on `BBB_URL`.
+`--grep-invert expired` skips the slow expiry test.
+
 ## Contract findings while building it
 
 - `userSetRaiseHand`: `userId` is optional, but when the caller is a moderator or presenter the
