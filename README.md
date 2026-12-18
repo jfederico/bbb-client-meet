@@ -7,6 +7,76 @@ side panel. It is built **only** on the client contract (`bbb-client-contract`) 
 Stack: React 19 + TypeScript + Vite, `graphql-ws` for the GraphQL session and `livekit-client` for
 media. The client has no BBB code and no Apollo dependency.
 
+## Installation
+
+### From the apt repository
+
+Add the package repository and install:
+
+```bash
+# Add the signing key and repository
+curl -fsSL https://jfederico.github.io/bbb-apt/key.asc \
+  | sudo tee /etc/apt/keyrings/bbb-apt.asc > /dev/null
+
+echo "deb [signed-by=/etc/apt/keyrings/bbb-apt.asc] https://jfederico.github.io/bbb-apt noble-40-clients main" \
+  | sudo tee /etc/apt/sources.list.d/bbb-apt.list
+
+# Install
+sudo apt-get update
+sudo apt-get install bbb-client-meet
+```
+
+The package installs:
+
+| Path | What |
+| --- | --- |
+| `/var/www/bbb-client-meet/meet/` | Web root (assets and index.html) |
+| `/etc/bigbluebutton/bbb-client-meet/config.json` | Configuration (conffile, symlinked into the web root) |
+| `/etc/bigbluebutton/nginx/meet.nginx` | nginx location block for `/meet/` (conffile) |
+
+After installation, Meet is served at `https://<hostname>/meet/` — the nginx include is picked
+up by the main BigBlueButton site (`include /etc/bigbluebutton/nginx/*.nginx`), and the postinst
+reloads nginx automatically.
+
+### Server configuration
+
+For the server to allow Meet as a client, add it to `allowedClientUrls` in
+`/etc/bigbluebutton/bbb-web.properties`:
+
+```properties
+# On a server with the fork (loco branch): Meet is served directly
+allowedClientUrls=html5=https://<hostname>/html5client/join,meet=https://<hostname>/meet/
+
+# On a stock server with bbb-client-adapter: Meet is served through the adapter
+allowedClientUrls=html5=https://<hostname>/html5client/join,meet=https://<hostname>:3443/meet/
+```
+
+Then restart bbb-web:
+
+```bash
+sudo bbb-conf --restart
+```
+
+To create a meeting that sends users to Meet instead of html5:
+
+```
+/bigbluebutton/api/create?...&meta_bbb-default-client-url=https://<hostname>/meet/
+```
+
+Or with the adapter:
+
+```
+/bigbluebutton/api/create?...&meta_bbb-default-client-url=https://<hostname>:3443/meet/
+```
+
+### Building from source
+
+```bash
+npm install
+npm run build        # typecheck + Vite build → dist/
+bash build/deb.sh    # → artifacts/bbb-client-meet_<version>_all.deb
+```
+
 ## Milestone 1: shell + audio + video
 
 | Area | What it does | Contract |
@@ -17,7 +87,7 @@ media. The client has no BBB code and no Apollo dependency.
 | Audio | connect to the `primary` room from `user_current.livekitRooms`; publish the mic (track `<userId>\|<clientSessionUUID>\|audio\|<device>`); mute through `userSetMuted`, the track follows `voice.muted` | session.md §3.5 (media contract still to be written) |
 | Video | publish the camera as track `<userId>_<clientSessionUUID>_<device>` + `cameraBroadcastStart(stream, contentType: camera)`; remote cameras matched to `user_camera.streamId` by track name | same |
 
-## Build and run
+## Development
 
 ```bash
 npm install
