@@ -85,3 +85,8 @@ or `~/.bbb-conformance.env`; the secret is never printed. html5 always joins on 
 Screen sharing, the presentation/whiteboard, breakouts, polls, private chat, captions, the
 host's end-of-meeting summary, device switching during a call, i18n. `window.__meet` exposes the
 session for debugging.
+
+## License
+
+bbb-client-meet is free software under the GNU Lesser General Public License, version 3
+(LGPL-3.0-only), the license BigBlueButton itself uses. See [LICENSE](LICENSE).

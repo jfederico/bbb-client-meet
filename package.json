@@ -1,6 +1,7 @@
 {
   "name": "bbb-client-meet",
   "version": "0.1.0",
+  "license": "LGPL-3.0-only",
   "private": true,
   "description": "A separate BigBlueButton 4.0 client: a Zoho Meeting-style experience built only on the client contract, through bbb-client-adapter.",
   "type": "module",
