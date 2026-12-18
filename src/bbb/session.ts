@@ -23,6 +23,23 @@ export interface SessionState {
 
 export const CLIENT_TYPE = 'HTML5'; // the server's known client types; the client name travels in the join URL
 
+/** What to tell the user when the meeting is over; the reason codes are akka-apps' MeetingEndReason. */
+export function endedMessage(reasonCode: string | null | undefined): string {
+  switch (reasonCode) {
+    case 'ENDED_WHEN_NOT_JOINED':
+      return 'The meeting has ended: nobody joined it in time.';
+    case 'ENDED_AFTER_EXCEEDING_DURATION':
+    case 'ENDED_EXCEEDING_DURATION':
+      return 'The meeting has ended: it reached its time limit.';
+    case 'ENDED_DUE_TO_NO_MODERATOR':
+      return 'The meeting has ended: no moderator was present.';
+    case 'ENDED_DUE_TO_SERVICE_INTERRUPTION':
+      return 'The meeting has ended because of a server interruption.';
+    default:
+      return 'The meeting has ended.';
+  }
+}
+
 export class MeetSession {
   readonly sessionToken: string;
   readonly clientSessionUUID: string;
@@ -80,6 +97,13 @@ export class MeetSession {
     this.set({ me });
     if (me.ejected) return this.set({ phase: 'ended', error: me.ejectReason ?? 'You were removed from the meeting.' });
     if (me.loggedOut && this.state.phase === 'joined') return this.onLoggedOut();
+    // Not joined from this page yet, and the session is over: joining would get no answer (§3.4).
+    // Either the meeting ended, possibly before anyone joined, or this session already left it
+    // (then joined stays true next to loggedOut, so a reopened page must not take it as joined).
+    if (this.state.phase !== 'joined') {
+      if (me.meeting?.ended) return this.end(endedMessage(me.meeting.endedReasonCode));
+      if (me.loggedOut) return this.set({ phase: 'left' });
+    }
     if (me.joinErrorCode) return this.set({ phase: 'error', error: me.joinErrorMessage ?? me.joinErrorCode });
     // §1.5: a guest waits until allowed; never join before that.
     if (me.guestStatus && me.guestStatus !== 'ALLOW') return this.set({ phase: 'waiting' });
@@ -110,7 +134,8 @@ export class MeetSession {
    * for it, so the user is told the meeting ended rather than that they left.
    */
   private onLoggedOut() {
-    if (this.state.meeting?.ended) return this.end('The meeting has ended.');
+    const ended = this.state.meeting?.ended ? this.state.meeting : this.state.me?.meeting?.ended ? this.state.me.meeting : undefined;
+    if (ended) return this.end(endedMessage(ended.endedReasonCode));
     if (this.leftTimer !== undefined) return;
     this.leftTimer = window.setTimeout(() => {
       if (this.state.phase === 'joined') {
@@ -131,7 +156,7 @@ export class MeetSession {
         const meeting = d.meeting[0];
         this.set({ meeting });
         // §3.4: the end arrives as data, the socket stays open.
-        if (meeting?.ended) this.end('The meeting has ended.');
+        if (meeting?.ended) this.end(endedMessage(meeting.endedReasonCode));
       }),
       g.subscribe<{ user: Op.UserRow[] }>(Op.USERS, 'MeetUsers', (d) =>
         this.set({ users: d.user.filter((u) => u.currentlyInMeeting !== false && !u.loggedOut) }),

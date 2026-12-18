@@ -13,6 +13,7 @@ export const USER_CURRENT = `subscription userCurrentSubscription {
     joinErrorCode joinErrorMessage ejected ejectReason loggedOut raiseHand
     livekitRooms { roomName purpose token }
     voice { joined muted talking listenOnly }
+    meeting { ended endedReasonCode }
   }
 }`;
 
@@ -103,6 +104,8 @@ export interface CurrentUser {
   raiseHand: boolean | null;
   livekitRooms: LiveKitRoomRow[];
   voice: Voice | null;
+  /** Readable before joining, unlike the meeting subscription: tells an ended meeting apart. */
+  meeting: { ended: boolean | null; endedReasonCode: string | null } | null;
 }
 
 export interface MeetingRow {
