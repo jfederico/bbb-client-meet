@@ -30,6 +30,8 @@ export class MeetSession {
   private unsubs: Array<() => void> = [];
   private heartbeat?: number;
   private joinSent = false;
+  private subscribed = false;
+  private leftTimer?: number;
   private listeners = new Set<() => void>();
   state: SessionState = { phase: 'connecting', users: [], cameras: [], chat: [], connected: false };
 
@@ -77,10 +79,17 @@ export class MeetSession {
     if (!me) return;
     this.set({ me });
     if (me.ejected) return this.set({ phase: 'ended', error: me.ejectReason ?? 'You were removed from the meeting.' });
-    if (me.loggedOut && this.state.phase === 'joined') return this.set({ phase: 'left' });
+    if (me.loggedOut && this.state.phase === 'joined') return this.onLoggedOut();
     if (me.joinErrorCode) return this.set({ phase: 'error', error: me.joinErrorMessage ?? me.joinErrorCode });
     // §1.5: a guest waits until allowed; never join before that.
     if (me.guestStatus && me.guestStatus !== 'ALLOW') return this.set({ phase: 'waiting' });
+    // §3.4: a reconnection after the server's disconnect window finds the user removed (joined is
+    // false, not logged out): the session is still valid, so join again, as at the start.
+    if (me.joined === false && this.state.phase === 'joined') {
+      console.info('[meet] removed from the meeting while away; joining again');
+      window.clearInterval(this.heartbeat);
+      this.joinSent = false;
+    }
     if (!me.joined && me.authToken && !this.joinSent) {
       this.joinSent = true;
       this.set({ phase: 'joining' });
@@ -95,8 +104,27 @@ export class MeetSession {
     if (me.joined && this.state.phase !== 'joined' && this.state.phase !== 'ended') this.onJoined();
   }
 
+  /**
+   * Logged out while in the meeting. When the meeting ended too (an end, or an akka-apps restart,
+   * §3.6), its ended flag arrives on the meeting subscription, possibly just after this: wait briefly
+   * for it, so the user is told the meeting ended rather than that they left.
+   */
+  private onLoggedOut() {
+    if (this.state.meeting?.ended) return this.end('The meeting has ended.');
+    if (this.leftTimer !== undefined) return;
+    this.leftTimer = window.setTimeout(() => {
+      if (this.state.phase === 'joined') {
+        window.clearInterval(this.heartbeat);
+        this.set({ phase: 'left' });
+      }
+    }, 3000);
+  }
+
   private onJoined() {
     this.set({ phase: 'joined' });
+    this.startHeartbeat();
+    if (this.subscribed) return; // joined again after being removed: the subscriptions are still running
+    this.subscribed = true;
     const g = this.gql!;
     this.unsubs.push(
       g.subscribe<{ meeting: Op.MeetingRow[] }>(Op.MEETING, 'MeetMeeting', (d) => {
@@ -121,7 +149,6 @@ export class MeetSession {
         'MeetClientSettings',
       )
       .then((r) => this.set({ settings: r.data?.meeting_clientSettings?.[0]?.clientSettingsJson }));
-    this.startHeartbeat();
   }
 
   /** transport/session.md §3.2: every public.stats.interval (10 s by default). */
@@ -143,12 +170,14 @@ export class MeetSession {
     };
     const stats = (this.state.settings?.public as { stats?: { interval?: number } } | undefined)?.stats;
     const interval = stats?.interval ?? 10000;
+    window.clearInterval(this.heartbeat);
     window.setTimeout(beat, 1500);
     this.heartbeat = window.setInterval(beat, interval);
   }
 
   private end(message: string) {
     window.clearInterval(this.heartbeat);
+    window.clearTimeout(this.leftTimer);
     this.set({ phase: 'ended', error: message });
   }
 
@@ -183,6 +212,7 @@ export class MeetSession {
 
   dispose() {
     window.clearInterval(this.heartbeat);
+    window.clearTimeout(this.leftTimer);
     this.unsubs.forEach((u) => u());
     this.unsubs = [];
     this.gql?.close();
